@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Territory</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="claude:search" content="Territory is a small turn-based strategy game on a 6x6 grid. You expand from a corner against a computer opponent or a friend in two-player mode, with rocket launchers earned by flipping several cells at once, claiming neighbouring cells and flipping enemy cells you surround. It looks like a clean minimalist board game, similar to Othello or Go-lite.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta property="og:title" content="Territory – a tiny strategy game"><meta property="og:description" content="Out-flip a friend or the computer. Earn rockets with big combos.">
+<style>
+:root{--bg:#f7f5f0;--fg:#222;--muted:#777;--cell:#e6e2d8;--you:#2a7de1;--ai:#e0533d;--ok:#bcd6f5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181a1f;--fg:#eee;--muted:#9a9a9a;--cell:#2a2d35;--you:#4f9bf5;--ai:#f06a54;--ok:#2d4466;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#181a1f;--fg:#eee;--muted:#9a9a9a;--cell:#2a2d35;--you:#4f9bf5;--ai:#f06a54;--ok:#2d4466;color-scheme:dark}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{display:flex;flex-direction:column;align-items:center;padding:20px 12px}
+h1{margin:0 0 4px;font-size:24px}
+p{margin:4px 0;color:var(--muted);font-size:14px;text-align:center;max-width:380px}
+#score{display:flex;gap:24px;margin:14px 0;font-weight:600}
+#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:min(92vw,380px)}
+.c{touch-action:manipulation;-webkit-tap-highlight-color:transparent;aspect-ratio:1;border-radius:8px;background:var(--cell);border:0;cursor:default;transition:background .2s}
+.c.you{background:var(--you)}.c.ai{background:var(--ai)}
+.c.ok{background:var(--ok);cursor:pointer}
+#msg{margin:14px 0;min-height:22px;font-weight:600}.r.on{background:var(--ai);color:#fff}.r:disabled{opacity:.4;cursor:default}.c.hit{outline:3px solid var(--fg);cursor:pointer}
+button.r{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;padding:8px 18px;border-radius:8px;border:1px solid var(--muted);background:transparent;color:var(--fg);cursor:pointer;font-size:14px}
+</style>
+</head>
+<body>
+<h1>Territory</h1>
+<p>Claim an empty cell next to your territory. Any enemy cell touching your new cell flips if you own 2 or more of its neighbours. Most cells at the end wins. Flip 2 or more enemy cells in one move to earn a 🚀 rocket (max 3). Fire it to blast an enemy cell and its enemy neighbours back to empty.</p>
+<div id="score"><span style="color:var(--you)">You: <b id="sy">1</b></span><span style="color:var(--ai)"><span id="ln">Computer</span>: <b id="sa">1</b></span></div>
+<div id="grid"></div>
+<div id="msg"></div><div id="inv" style="font-size:13px;color:var(--muted);text-align:center;max-width:380px"></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button class="r" id="md">Mode: vs Computer</button><button class="r" id="rs">New game</button><button class="r" id="rk">🚀 Rocket (0)</button><button class="r" id="sh">Share 📲</button><button class="r" id="tg">Telegram ✈️</button></div>
+<script>
+const BOT_LINK=''; // paste your bot's link here, e.g. https://t.me/YourBot/play
+const N=6;let b,turn,over,two=false,arm=false,rk={1:0,'-1':0},mi=0,online=false,me=1,code='',gdb=null,unsub=null;
+const g=document.getElementById('grid'),msg=document.getElementById('msg');
+const nb=(i)=>{const r=Math.floor(i/N),c=i%N,o=[];if(r>0)o.push(i-N);if(r<N-1)o.push(i+N);if(c>0)o.push(i-1);if(c<N-1)o.push(i+1);return o};
+const moves=(p)=>{const m=[];for(let i=0;i<N*N;i++)if(b[i]===0&&nb(i).some(n=>b[n]===p))m.push(i);return m};
+function flips(i,p){return nb(i).filter(n=>b[n]===-p&&nb(n).filter(k=>k===i||b[k]===p).length>=2)}
+function play(i,p){b[i]=p;const f=flips(i,p);f.forEach(n=>b[n]=p);if(f.length>=2&&rk[p]<3)rk[p]++}
+function fire(i,p){rk[p]--;b[i]=0;nb(i).forEach(n=>{if(b[n]===-p)b[n]=0})}
+function draw(){g.innerHTML='';const can=!over&&(online?turn===me:(turn===1||two));const ok=can&&!arm?moves(turn):[];const hit=can&&arm?b.map((v,i)=>v===-turn?i:-1).filter(i=>i>=0):[];
+b.forEach((v,i)=>{const d=document.createElement('button');d.className='c'+(v===1?' you':v===-1?' ai':'')+(ok.includes(i)?' ok':'')+(hit.includes(i)?' hit':'');
+if(ok.includes(i))d.onclick=()=>{const p=turn;play(i,p);next(-p)};if(hit.includes(i))d.onclick=()=>{const p=turn;fire(i,p);arm=false;next(-p)};g.appendChild(d)});
+document.getElementById('sy').textContent=b.filter(v=>v===1).length;
+document.getElementById('sa').textContent=b.filter(v=>v===-1).length;
+const rb=document.getElementById('rk');rb.textContent='🚀 Rocket ('+rk[turn]+')';rb.classList.toggle('on',arm);rb.disabled=over||rk[turn]<1||(turn===-1&&!two)||(online&&turn!==me)}
+function next(p){
+if(!moves(1).length&&!moves(-1).length){over=true;const y=b.filter(v=>v===1).length,a=b.filter(v=>v===-1).length;
+msg.textContent=y>a?(two?'Blue wins!':'You win!'):y<a?(two?'Red wins!':'The computer wins.'):'A draw.';draw();if(online)push();return}
+if(!moves(p).length&&!(rk[p]>0&&(p===1||two)&&b.includes(-p))){msg.textContent=two?(p===1?'Blue':'Red')+' has no moves – passing.':p===1?'You have no moves – computer plays.':'Computer has no moves.';return next(-p)}
+turn=p;draw();if(online)push();
+if(p===-1&&!two){msg.textContent='Computer is thinking…';setTimeout(()=>{if(turn!==-1||two||over)return;const m=moves(-1);let ft=-1,fs=2;if(rk[-1]>0)for(let i=0;i<N*N;i++)if(b[i]===1){const s=1+nb(i).filter(n=>b[n]===1).length;if(s>fs){fs=s;ft=i}}if(ft>=0){fire(ft,-1);next(1);if(!over)msg.textContent='Computer fired a rocket! Your turn.';return}
+let best=-1,bi=m[0];m.forEach(i=>{const s=flips(i,-1).length*2+Math.random()+(nb(i).length===2?1:0);if(s>best){best=s;bi=i}});
+play(bi,-1);msg.textContent='Your turn.';next(1)},600)}else if(two){if(!msg.textContent.includes('passing'))msg.textContent=(p===1?'Blue':'Red')+'’s turn.'}else if(!msg.textContent.startsWith('You have'))msg.textContent='Your turn.'}
+function start(){b=Array(N*N).fill(0);b[N*(N-1)]=1;b[N-1]=-1;over=false;arm=false;rk={1:0,'-1':0};msg.textContent='';next(1)}
+document.getElementById('rk').onclick=()=>{if(over||rk[turn]<1||(turn===-1&&!two)||(online&&turn!==me))return;arm=!arm;msg.textContent=arm?'Rocket armed – pick an enemy cell to blast.':(two?(turn===1?'Blue':'Red')+'’s turn.':'Your turn.');draw()};
+document.getElementById('sh').onclick=async()=>{const y=b.filter(v=>v===1).length,a=b.filter(v=>v===-1).length;const t=over?'I played Territory: '+y+'–'+a+'. Can you beat me?':(online?'Join my live Territory game!':'Come play Territory with me!');const u=BOT_LINK||location.href;
+try{if(navigator.share){await navigator.share({title:'Territory',text:t,url:u});return}}catch(e){if(e&&e.name==='AbortError')return}
+try{await navigator.clipboard.writeText(t+' '+u);msg.textContent='Link copied – paste it into iMessage, Instagram or Snapchat.'}catch(e){msg.textContent='Copy this link: '+u}};
+document.getElementById('tg').onclick=()=>{const y=b.filter(v=>v===1).length,a=b.filter(v=>v===-1).length;const t=online?'Join my live Territory game!':over?'I played Territory: '+y+'–'+a+'. Can you beat me?':'Come play Territory with me!';const u=BOT_LINK||location.href;const w=window.open('https://t.me/share/url?url='+encodeURIComponent(u)+'&text='+encodeURIComponent(t),'_blank');if(!w)msg.textContent='Couldn’t open Telegram – try the Share button instead.'};
+document.getElementById('rs').onclick=start;
+const MODES=['vs Computer','2 players','Online'];
+async function getdb(){try{return window.claude&&claude.use?await claude.use('db'):null}catch(e){return null}}
+function labels(){two=mi>0;document.getElementById('md').textContent='Mode: '+MODES[mi];document.getElementById('ln').textContent=two?'Red':'Computer';document.getElementById('sy').previousSibling.textContent=two?'Blue: ':'You: ';document.getElementById('inv').textContent=''}
+function push(){if(!gdb)return;gdb.doc('games/'+code).set({b:b.slice(),turn,rk1:rk[1],rk2:rk[-1],over,t:Date.now()}).catch(()=>{msg.textContent='Could not send your move. Both players need edit access to play online.'})}
+function result(){const y=b.filter(v=>v===1).length,a=b.filter(v=>v===-1).length,m=me===1?y:a,t=me===1?a:y;return m>t?'You win!':m<t?'Your friend wins.':'A draw.'}
+function stop(){if(unsub){unsub();unsub=null}online=false}
+function sub(){unsub=gdb.doc('games/'+code).onSnapshot(s=>{if(!s.exists){msg.textContent='Waiting for the game…';return}const d=s.data();b=Array.from(d.b);turn=d.turn;rk={1:d.rk1,'-1':d.rk2};over=!!d.over;if(turn!==me)arm=false;msg.textContent=over?result():turn===me?'Your turn ('+(me===1?'Blue':'Red')+').':'Waiting for your friend…';draw()},()=>{msg.textContent='Lost connection to the online game.'})}
+async function join(c){mi=2;labels();start();msg.textContent='Connecting…';gdb=gdb||await getdb();if(!gdb){mi=1;labels();start();msg.textContent='Online play isn’t available here – back to 2 players.';return}online=true;me=-1;code=c;document.getElementById('inv').textContent='You joined an online game as Red.';sub()}
+document.getElementById('md').onclick=async()=>{stop();mi=(mi+1)%2;labels();if(mi===2){msg.textContent='Connecting…';gdb=gdb||await getdb();if(!gdb){mi=1;labels();start();msg.textContent='Online play isn’t available here – back to 2 players.';return}online=true;me=1;code='g-'+Math.random().toString(36).slice(2,7);document.getElementById('inv').textContent='Online game – tap Share to invite a friend. They need edit access to play.';start();sub();return}start()};
+const h=location.hash.slice(1);try{Telegram.WebApp.ready();Telegram.WebApp.expand()}catch(e){}
+start();
+</script>
+</body>
+</html>
